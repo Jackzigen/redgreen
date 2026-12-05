@@ -61,7 +61,10 @@ func isBuildFailure(log string) bool {
 		"error[E0432",       // Rust unresolved import
 		"error[E0425",       // Rust cannot find value
 		"Cannot find module", // TS/JS
-		"does not compile",  // cargo generic
+		"does not compile",   // cargo generic
+		"does not implement", // Go interface mismatch
+		"missing method",     // Go interface mismatch detail
+		"[build failed]",     // go test's own summary line
 	}
 	lower := strings.ToLower(log)
 	for _, m := range markers {
