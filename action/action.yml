@@ -1,0 +1,47 @@
+name: 'redgreen'
+description: 'Verify a bugfix PR with a red/green/INTACT proof in throwaway worktrees'
+inputs:
+  base:
+    description: 'Base ref of the PR range'
+    required: true
+  head:
+    description: 'Head ref of the PR range'
+    required: true
+  test-cmd:
+    description: 'Test command (default: detect go/pytest/cargo/vitest)'
+    required: false
+  skip-intact:
+    description: 'Skip the reverse-poison phase'
+    required: false
+    default: 'false'
+  format:
+    description: 'Output format: text|json|markdown'
+    required: false
+    default: 'markdown'
+outputs:
+  verdict:
+    description: 'Proof holds ("true") or failed ("false")'
+    value: ${{ steps.verify.outputs.ok }}
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version: 'stable'
+    - name: Build redgreen
+      shell: bash
+      run: go build -o "$RUNNER_TEMP/redgreen" "${{ github.action_path }}/../cmd/redgreen"
+    - name: Verify
+      id: verify
+      shell: bash
+      run: |
+        ARGS=(verify --base "${{ inputs.base }}" --head "${{ inputs.head }}" --format "${{ inputs.format }}")
+        if [ -n "${{ inputs.test-cmd }}" ]; then ARGS+=(--test-cmd "${{ inputs.test-cmd }}"); fi
+        if [ "${{ inputs.skip-intact }}" = "true" ]; then ARGS+=(--skip-intact); fi
+        set +e
+        OUT=$("$RUNNER_TEMP/redgreen" "${ARGS[@]}")
+        CODE=$?
+        set -e
+        echo "$OUT"
+        if [ "$CODE" -eq 0 ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "ok=false" >> "$GITHUB_OUTPUT"; fi
+        exit $CODE
