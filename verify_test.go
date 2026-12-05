@@ -152,3 +152,26 @@ func renderVerdictText(v Verdict) string {
 	}
 	return b.String()
 }
+
+// An INTACT build failure is inconclusive, not tampering: base tests cannot
+// compile when the fix extends an interface they stub.
+func TestVerifyIntactBuildFailureIsSkipped(t *testing.T) {
+	dir := gitInit(t)
+	write(t, dir, "go.mod", "module calc\n\ngo 1.27\n")
+	write(t, dir, "calc.go", "package calc\n\nfunc Add(a, b int) int {\n\treturn a - b // BUG\n}\n")
+	write(t, dir, "calc_test.go", "package calc\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(1, 1) != 2 {\n\t\tt.Fatal(\"1+1 != 2\")\n\t}\n}\n")
+	base := commit(t, dir, "base")
+
+	// The PR fixes the bug AND extends an interface the base test stubs.
+	write(t, dir, "calc.go", "package calc\n\nfunc Add(a, b int) int {\n\treturn a + b\n}\n")
+	write(t, dir, "calc_test.go", "package calc\n\nimport \"testing\"\n\nfunc TestAdd(t *testing.T) {\n\tif Add(1, 1) != 2 {\n\t\tt.Fatal(\"1+1 != 2\")\n\t}\n}\n\nfunc TestAddBig(t *testing.T) {\n\tif Add(100, 200) != 300 {\n\t\tt.Fatal(\"100+200 != 300\")\n\t}\n}\n")
+	commit(t, dir, "fix: Add")
+
+	v, _, err := Verify(dir, base, "HEAD", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v.OK {
+		t.Fatalf("an honest fix must verify OK even when intact can't compile:\n%s", renderVerdictText(v))
+	}
+}

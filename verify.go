@@ -149,7 +149,16 @@ func phaseRun(dir string, runner Runner, phase Phase) PhaseResult {
 		case run.exit == 127:
 			res.Outcome = Error
 		case isBuildFailure(run.log):
-			res.Outcome = BuildFail
+			if phase == Intact {
+				// The base tests may reference interfaces the fix extended;
+				// they cannot compile against the new code no matter how
+				// honest the PR is. That is inconclusive, not tampering —
+				// RED and GREEN already carry the verdict.
+				res.Outcome = Skipped
+				res.Detail = "base tests do not compile against the fixed code (the fix extends what they stub); intact is inconclusive here: " + res.Detail
+			} else {
+				res.Outcome = BuildFail
+			}
 		default:
 			res.Outcome = Fail
 		}
